@@ -81,9 +81,6 @@ public class BoardControl : FrameworkElement
     {
         var totalWidth = CellSize * (BoardSize - 1) + Padding * 2;
         var totalHeight = CellSize * (BoardSize - 1) + Padding * 2;
-        var centerX = totalWidth / 2;
-        var centerY = totalHeight / 2;
-        var maxRadius = Math.Max(centerX, centerY);
 
         var boardBrush = new RadialGradientBrush
         {

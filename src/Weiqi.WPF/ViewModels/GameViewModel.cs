@@ -16,16 +16,13 @@ public class GameViewModel : ViewModelBase
     private Position? _lastMove;
     private string? _statusMessage;
     private bool _isAIThinking;
-    private readonly IGoAI? _ai;
+    private readonly GreedyAI? _ai;
     private StoneColor _aiColor;
     private GameMode _gameMode;
-    private bool _canEditBoard;
 
     public int BoardSize => _game.BoardSize;
     public Board Board => _game.Board;
-
     public StoneColor CurrentPlayer => _game.CurrentPlayer;
-
     public int BlackCaptures => _game.BlackCaptures;
     public int WhiteCaptures => _game.WhiteCaptures;
     public int MoveCount => _game.MoveCount;
@@ -52,31 +49,9 @@ public class GameViewModel : ViewModelBase
         }
     }
 
-    public GameMode GameMode
-    {
-        get => _gameMode;
-        set
-        {
-            SetProperty(ref _gameMode, value);
-            OnPropertyChanged(nameof(CanMakeMove));
-        }
-    }
+    public bool CanMakeMove => !IsAIThinking && !IsAITurn;
+    public bool IsAITurn => _gameMode == GameMode.VsAI && CurrentPlayer == _aiColor;
 
-    public bool CanEditBoard
-    {
-        get => _canEditBoard;
-        set
-        {
-            SetProperty(ref _canEditBoard, value);
-            OnPropertyChanged(nameof(CanMakeMove));
-        }
-    }
-
-    public bool CanMakeMove => !IsAIThinking && !IsAITurn && CanEditBoard;
-
-    public bool IsAITurn => GameMode == GameMode.VsAI && CurrentPlayer == _aiColor;
-
-    public ICommand NewGameCommand { get; }
     public ICommand UndoCommand { get; }
     public ICommand PassCommand { get; }
     public ICommand ResetCommand { get; }
@@ -85,37 +60,40 @@ public class GameViewModel : ViewModelBase
 
     public GameViewModel(int boardSize = 19, GameMode mode = GameMode.TwoPlayer)
     {
-        _game = new Game(boardSize);
         _gameMode = mode;
-        _canEditBoard = true;
+        _aiColor = StoneColor.White;
 
         if (mode == GameMode.VsAI)
         {
             _ai = new GreedyAI();
-            _aiColor = StoneColor.White;
         }
 
-        NewGameCommand = new RelayCommand<int?>(NewGame);
         UndoCommand = new RelayCommand(Undo, _ => _game.CanUndo() && CanMakeMove);
         PassCommand = new RelayCommand(Pass, _ => CanMakeMove);
         ResetCommand = new RelayCommand(Reset);
 
+        _game = CreateGame(boardSize);
         UpdateStatus();
+    }
 
-        _game.PlayerChanged += (s, e) =>
+    private Game CreateGame(int boardSize)
+    {
+        var game = new Game(boardSize);
+
+        game.PlayerChanged += (s, e) =>
         {
             OnPropertyChanged(nameof(CurrentPlayer));
             OnPropertyChanged(nameof(CanMakeMove));
             OnPropertyChanged(nameof(IsAITurn));
             UpdateStatus();
 
-            if (IsAITurn && GameMode == GameMode.VsAI)
+            if (IsAITurn && _gameMode == GameMode.VsAI)
             {
                 MakeAIMove();
             }
         };
 
-        _game.BoardChanged += (s, e) =>
+        game.BoardChanged += (s, e) =>
         {
             OnPropertyChanged(nameof(Board));
             OnPropertyChanged(nameof(BlackCaptures));
@@ -124,11 +102,12 @@ public class GameViewModel : ViewModelBase
             BoardUpdated?.Invoke(this, EventArgs.Empty);
         };
 
-        _game.GameEnded += (s, e) =>
+        game.GameEnded += (s, e) =>
         {
-            StatusMessage = "游戏结束！双方弃权，开始数子";
-            CanEditBoard = false;
+            StatusMessage = "游戏结束！双方弃权";
         };
+
+        return game;
     }
 
     public void TryMakeMove(Position pos)
@@ -152,7 +131,7 @@ public class GameViewModel : ViewModelBase
         IsAIThinking = true;
         StatusMessage = "AI 思考中...";
 
-        await Task.Delay(300);
+        await Task.Delay(200);
 
         var aiMove = _ai.GetNextMove(_game.Board, _aiColor);
 
@@ -177,7 +156,7 @@ public class GameViewModel : ViewModelBase
 
         _game.Undo();
 
-        if (GameMode == GameMode.VsAI && _game.MoveCount > 0)
+        if (_gameMode == GameMode.VsAI && _game.MoveCount > 0)
         {
             _game.Undo();
         }
@@ -192,29 +171,18 @@ public class GameViewModel : ViewModelBase
         LastMove = null;
     }
 
-    private void NewGame(int? boardSize)
-    {
-        var size = boardSize ?? BoardSize;
-        ResetGame(size, GameMode);
-    }
-
     private void Reset()
     {
-        ResetGame(BoardSize, GameMode);
+        ResetGame(BoardSize, _gameMode);
     }
 
     public void ResetGame(int boardSize, GameMode mode)
     {
-        _game = new Game(boardSize);
         _gameMode = mode;
-        _canEditBoard = true;
         _lastMove = null;
         _isAIThinking = false;
 
-        if (mode == GameMode.VsAI)
-        {
-            _aiColor = StoneColor.White;
-        }
+        _game = CreateGame(boardSize);
 
         OnPropertyChanged(nameof(Board));
         OnPropertyChanged(nameof(BoardSize));
@@ -226,28 +194,6 @@ public class GameViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsAITurn));
 
         UpdateStatus();
-
-        _game.PlayerChanged += (s, e) =>
-        {
-            OnPropertyChanged(nameof(CurrentPlayer));
-            OnPropertyChanged(nameof(CanMakeMove));
-            OnPropertyChanged(nameof(IsAITurn));
-            UpdateStatus();
-
-            if (IsAITurn && GameMode == GameMode.VsAI)
-            {
-                MakeAIMove();
-            }
-        };
-
-        _game.BoardChanged += (s, e) =>
-        {
-            OnPropertyChanged(nameof(Board));
-            OnPropertyChanged(nameof(BlackCaptures));
-            OnPropertyChanged(nameof(WhiteCaptures));
-            OnPropertyChanged(nameof(MoveCount));
-            BoardUpdated?.Invoke(this, EventArgs.Empty);
-        };
     }
 
     private void UpdateStatus()
@@ -257,41 +203,6 @@ public class GameViewModel : ViewModelBase
             var playerName = CurrentPlayer == StoneColor.Black ? "黑方" : "白方";
             StatusMessage = $"{playerName} 落子（第 {MoveCount + 1} 手）";
         }
-    }
-
-    public void LoadFromMoves(List<Move> moves, int boardSize)
-    {
-        _game = new Game(boardSize);
-        _canEditBoard = false;
-        _lastMove = null;
-
-        foreach (var move in moves)
-        {
-            if (move.IsPass)
-            {
-                _game.Pass();
-            }
-            else if (move.Position.HasValue)
-            {
-                _game.TryMakeMove(move.Position.Value, out _);
-                _lastMove = move.Position.Value;
-            }
-        }
-
-        OnPropertyChanged(nameof(Board));
-        OnPropertyChanged(nameof(BoardSize));
-        OnPropertyChanged(nameof(CurrentPlayer));
-        OnPropertyChanged(nameof(BlackCaptures));
-        OnPropertyChanged(nameof(WhiteCaptures));
-        OnPropertyChanged(nameof(MoveCount));
-        OnPropertyChanged(nameof(CanEditBoard));
-
-        StatusMessage = $"已加载棋谱，共 {_game.MoveCount} 手";
-    }
-
-    public List<Move> GetMoveHistory()
-    {
-        return new List<Move>();
     }
 }
 
@@ -314,38 +225,4 @@ public class RelayCommand : ICommand
 
     public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
     public void Execute(object? parameter) => _execute(parameter);
-}
-
-public class RelayCommand<T> : ICommand
-{
-    private readonly Action<T?> _execute;
-    private readonly Predicate<T?>? _canExecute;
-
-    public event EventHandler? CanExecuteChanged
-    {
-        add => CommandManager.RequerySuggested += value;
-        remove => CommandManager.RequerySuggested -= value;
-    }
-
-    public RelayCommand(Action<T?> execute, Predicate<T?>? canExecute = null)
-    {
-        _execute = execute ?? throw new ArgumentNullException(nameof(execute));
-        _canExecute = canExecute;
-    }
-
-    public bool CanExecute(object? parameter)
-    {
-        if (_canExecute == null) return true;
-        if (parameter == null && typeof(T).IsValueType)
-            return _canExecute(default);
-        return _canExecute((T?)parameter);
-    }
-
-    public void Execute(object? parameter)
-    {
-        if (parameter == null && typeof(T).IsValueType)
-            _execute(default);
-        else
-            _execute((T?)parameter);
-    }
 }
