@@ -3,36 +3,156 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="BoardBrush" Color="#DEB887"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#8B4513"/>
-        <SolidColorBrush x:Key="BlackStoneBrush" Color="#1a1a1a"/>
-        <SolidColorBrush x:Key="WhiteStoneBrush" Color="#f5f5f5"/>
-        <SolidColorBrush x:Key="HighlightBrush" Color="#FF0000"/>
-        
+        <RadialGradientBrush x:Key="BoardBrush" Center="0.5,0.5" RadiusX="0.8" RadiusY="0.8">
+            <GradientStop Color="#E8C37E" Offset="0"/>
+            <GradientStop Color="#DDB870" Offset="0.5"/>
+            <GradientStop Color="#C9A45C" Offset="1"/>
+        </RadialGradientBrush>
+
+        <SolidColorBrush x:Key="LineBrush" Color="#4A3520"/>
+        <SolidColorBrush x:Key="StarPointBrush" Color="#3D2B17"/>
+
+        <RadialGradientBrush x:Key="BlackStoneBrush" Center="0.35,0.35" RadiusX="0.8" RadiusY="0.8">
+            <GradientStop Color="#5A5A5A" Offset="0"/>
+            <GradientStop Color="#2A2A2A" Offset="0.3"/>
+            <GradientStop Color="#1A1A1A" Offset="0.7"/>
+            <GradientStop Color="#0A0A0A" Offset="1"/>
+        </RadialGradientBrush>
+
+        <RadialGradientBrush x:Key="WhiteStoneBrush" Center="0.35,0.35" RadiusX="0.8" RadiusY="0.8">
+            <GradientStop Color="#FFFFFF" Offset="0"/>
+            <GradientStop Color="#F8F8F0" Offset="0.4"/>
+            <GradientStop Color="#E8E8D8" Offset="0.7"/>
+            <GradientStop Color="#D0D0C0" Offset="1"/>
+        </RadialGradientBrush>
+
+        <SolidColorBrush x:Key="WhiteStoneOutlineBrush" Color="#808080"/>
+
+        <SolidColorBrush x:Key="LastMoveMarkerBrush" Color="#FF4444"/>
+        <SolidColorBrush x:Key="HoverBrush" Color="#808080"/>
+
+        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FAF8F5"/>
+        <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#2C2C2C"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#666666"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="#E0D8CC"/>
+        <SolidColorBrush x:Key="SeparatorBrush" Color="#E8E0D0"/>
+
         <Style x:Key="PrimaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#4a90d9"/>
+            <Setter Property="Background">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#8B7355" Offset="0"/>
+                        <GradientStop Color="#6B5344" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Padding" Value="16,8"/>
             <Setter Property="Margin" Value="4"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderBrush" Value="#5A4334"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#357abd"/>
+                    <Setter Property="Background">
+                        <Setter.Value>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#9B8365" Offset="0"/>
+                                <GradientStop Color="#7B6354" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.5"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
-        
+
         <Style x:Key="SecondaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#f0f0f0"/>
-            <Setter Property="Foreground" Value="#333333"/>
-            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Background">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#FAF8F5" Offset="0"/>
+                        <GradientStop Color="#F0EDE8" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="#4A4A4A"/>
+            <Setter Property="Padding" Value="16,8"/>
             <Setter Property="Margin" Value="4"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderBrush" Value="#D0C8BC"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#e0e0e0"/>
+                    <Setter Property="Background">
+                        <Setter.Value>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="#F5F2ED" Offset="0"/>
+                                <GradientStop Color="#E8E4DE" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.5"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="NavigationButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#5A5A5A"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#F0EDE8"/>
+                    <Setter Property="Foreground" Value="#3A3A3A"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
