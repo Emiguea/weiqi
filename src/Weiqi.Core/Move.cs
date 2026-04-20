@@ -1,33 +1,45 @@
+using System.Collections.ObjectModel;
+
 namespace Weiqi.Core;
 
 public class Move
 {
-    public int MoveNumber { get; set; }
-    public StoneColor Color { get; set; }
-    public Position? Position { get; set; }
-    public bool IsPass { get; set; }
-    public List<Position> CapturedStones { get; set; } = new();
+    private readonly ReadOnlyCollection<Position> _capturedStones;
+
+    public int MoveNumber { get; }
+    public StoneColor Color { get; }
+    public Position? Position { get; }
+    public bool IsPass { get; }
+    public IReadOnlyList<Position> CapturedStones => _capturedStones;
+
+    private Move(int moveNumber, StoneColor color, Position? position, bool isPass, List<Position> capturedStones)
+    {
+        MoveNumber = moveNumber;
+        Color = color;
+        Position = position;
+        IsPass = isPass;
+        _capturedStones = new ReadOnlyCollection<Position>(new List<Position>(capturedStones));
+    }
 
     public static Move CreatePass(StoneColor color, int moveNumber)
     {
-        return new Move
-        {
-            MoveNumber = moveNumber,
-            Color = color,
-            IsPass = true,
-            Position = null
-        };
+        return new Move(
+            moveNumber: moveNumber,
+            color: color,
+            position: null,
+            isPass: true,
+            capturedStones: new List<Position>());
     }
 
-    public static Move CreateStone(StoneColor color, Position position, int moveNumber, List<Position>? captured = null)
+    public static Move CreateStone(StoneColor color, Position position, int moveNumber, IEnumerable<Position>? captured = null)
     {
-        return new Move
-        {
-            MoveNumber = moveNumber,
-            Color = color,
-            Position = position,
-            IsPass = false,
-            CapturedStones = captured ?? new List<Position>()
-        };
+        var capturedList = captured == null ? new List<Position>() : new List<Position>(captured);
+
+        return new Move(
+            moveNumber: moveNumber,
+            color: color,
+            position: position,
+            isPass: false,
+            capturedStones: capturedList);
     }
 }
