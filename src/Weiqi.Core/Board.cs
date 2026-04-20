@@ -4,13 +4,21 @@ public class Board
 {
     public int Size { get; }
     private readonly StoneColor[,] _stones;
-    private Position? _koPosition;
+    private ulong _hash;
+    private readonly Stack<ulong> _positionHistory;
+
+    static Board()
+    {
+        ZobristHash.Initialize();
+    }
 
     public Board(int size = 19)
     {
         Size = size;
         _stones = new StoneColor[size, size];
-        _koPosition = null;
+        _hash = 0;
+        _positionHistory = new Stack<ulong>();
+        _positionHistory.Push(0);
     }
 
     public StoneColor this[Position pos]
@@ -24,7 +32,20 @@ public class Board
         private set
         {
             if (pos.IsValid(Size))
+            {
+                var oldColor = _stones[pos.Y, pos.X];
+                if (oldColor != StoneColor.None)
+                {
+                    _hash ^= ZobristHash.HashStone(pos, oldColor);
+                }
+
                 _stones[pos.Y, pos.X] = value;
+
+                if (value != StoneColor.None)
+                {
+                    _hash ^= ZobristHash.HashStone(pos, value);
+                }
+            }
         }
     }
 
@@ -33,6 +54,10 @@ public class Board
         get => this[new Position(x, y)];
         private set => this[new Position(x, y)] = value;
     }
+
+    public ulong Hash => _hash;
+
+    public int PositionHistoryCount => _positionHistory.Count;
 
     public bool CanPlaceStone(Position pos, StoneColor color, out string? reason)
     {
@@ -50,17 +75,12 @@ public class Board
             return false;
         }
 
-        if (_koPosition.HasValue && _koPosition.Value == pos)
-        {
-            reason = "禁止全局同形（打劫）";
-            return false;
-        }
-
-        var tempBoard = Clone();
+        var tempBoard = CloneWithoutHistory();
         tempBoard._stones[pos.Y, pos.X] = color;
+        var tempHash = _hash ^ ZobristHash.HashStone(pos, color);
 
         var opponentColor = color.Opponent();
-        var capturedGroups = new List<List<Position>>();
+        var capturedStones = new List<Position>();
 
         foreach (var neighbor in pos.GetNeighbors())
         {
@@ -70,16 +90,13 @@ public class Board
                 var group = tempBoard.GetGroup(neighbor);
                 if (tempBoard.CountLiberties(group) == 0)
                 {
-                    capturedGroups.Add(group);
+                    foreach (var p in group)
+                    {
+                        capturedStones.Add(p);
+                        tempBoard._stones[p.Y, p.X] = StoneColor.None;
+                        tempHash ^= ZobristHash.HashStone(p, opponentColor);
+                    }
                 }
-            }
-        }
-
-        foreach (var group in capturedGroups)
-        {
-            foreach (var p in group)
-            {
-                tempBoard._stones[p.Y, p.X] = StoneColor.None;
             }
         }
 
@@ -87,6 +104,12 @@ public class Board
         if (tempBoard.CountLiberties(ownGroup) == 0)
         {
             reason = "禁止自杀";
+            return false;
+        }
+
+        if (IsSuperko(tempHash))
+        {
+            reason = "禁止全局同形（打劫）";
             return false;
         }
 
@@ -98,8 +121,7 @@ public class Board
         if (!CanPlaceStone(pos, color, out var reason))
             throw new InvalidOperationException(reason);
 
-        _stones[pos.Y, pos.X] = color;
-        _koPosition = null;
+        this[pos] = color;
 
         var opponentColor = color.Opponent();
         var capturedStones = new List<Position>();
@@ -115,23 +137,28 @@ public class Board
                     foreach (var p in group)
                     {
                         capturedStones.Add(p);
-                        _stones[p.Y, p.X] = StoneColor.None;
+                        this[p] = StoneColor.None;
                     }
                 }
             }
         }
 
-        if (capturedStones.Count == 1)
-        {
-            var capturedPos = capturedStones[0];
-            var newGroup = GetGroup(pos);
-            if (newGroup.Count == 1 && CountLiberties(newGroup) == 1)
-            {
-                _koPosition = capturedPos;
-            }
-        }
+        _positionHistory.Push(_hash);
 
         return capturedStones;
+    }
+
+    public bool IsSuperko(ulong hash)
+    {
+        return _positionHistory.Contains(hash);
+    }
+
+    public void Undo()
+    {
+        if (_positionHistory.Count > 1)
+        {
+            _positionHistory.Pop();
+        }
     }
 
     public List<Position> GetGroup(Position start)
@@ -189,11 +216,21 @@ public class Board
     {
         var clone = new Board(Size);
         Array.Copy(_stones, clone._stones, _stones.Length);
-        clone._koPosition = _koPosition;
+        clone._hash = _hash;
+
+        foreach (var h in _positionHistory.Reverse())
+        {
+            clone._positionHistory.Push(h);
+        }
+
         return clone;
     }
 
-    public Position? GetKoPosition() => _koPosition;
-
-    public void SetKoPosition(Position? pos) => _koPosition = pos;
+    private Board CloneWithoutHistory()
+    {
+        var clone = new Board(Size);
+        Array.Copy(_stones, clone._stones, _stones.Length);
+        clone._hash = _hash;
+        return clone;
+    }
 }
