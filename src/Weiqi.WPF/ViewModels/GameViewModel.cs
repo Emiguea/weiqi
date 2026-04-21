@@ -27,6 +27,51 @@ public class GameViewModel : ViewModelBase
     public int WhiteCaptures => _game.WhiteCaptures;
     public int MoveCount => _game.MoveCount;
 
+    public int BlackUndoRemaining => _game.BlackUndoRemaining;
+    public int WhiteUndoRemaining => _game.WhiteUndoRemaining;
+    public bool IsUndoRequestPending => _game.IsUndoRequestPending;
+    public StoneColor? UndoRequester => _game.UndoRequester;
+
+    public bool CanRequestUndoNow
+    {
+        get
+        {
+            if (_gameMode == GameMode.VsAI)
+            {
+                return _game.CanDirectUndo(StoneColor.Black);
+            }
+            else
+            {
+                return _game.CanRequestUndo(CurrentPlayer);
+            }
+        }
+    }
+
+    public bool CanAcceptUndoNow
+    {
+        get
+        {
+            if (_gameMode == GameMode.VsAI)
+                return false;
+            return _game.CanAcceptUndo(CurrentPlayer);
+        }
+    }
+
+    public bool CanRejectUndoNow
+    {
+        get
+        {
+            if (_gameMode == GameMode.VsAI)
+                return false;
+            return _game.CanRejectUndo(CurrentPlayer);
+        }
+    }
+
+    public bool CanCancelUndoNow => IsUndoRequestPending && UndoRequester == CurrentPlayer;
+
+    public bool CanMakeMove => !IsAIThinking && !IsAITurn && !IsUndoRequestPending;
+    public bool IsAITurn => _gameMode == GameMode.VsAI && CurrentPlayer == _aiColor;
+
     public Position? LastMove
     {
         get => _lastMove;
@@ -49,10 +94,10 @@ public class GameViewModel : ViewModelBase
         }
     }
 
-    public bool CanMakeMove => !IsAIThinking && !IsAITurn;
-    public bool IsAITurn => _gameMode == GameMode.VsAI && CurrentPlayer == _aiColor;
-
-    public ICommand UndoCommand { get; }
+    public ICommand RequestUndoCommand { get; }
+    public ICommand AcceptUndoCommand { get; }
+    public ICommand RejectUndoCommand { get; }
+    public ICommand CancelUndoCommand { get; }
     public ICommand PassCommand { get; }
     public ICommand ResetCommand { get; }
 
@@ -68,7 +113,10 @@ public class GameViewModel : ViewModelBase
             _ai = new GreedyAI();
         }
 
-        UndoCommand = new RelayCommand(Undo, _ => _game.CanUndo() && CanMakeMove);
+        RequestUndoCommand = new RelayCommand(RequestUndo, _ => CanRequestUndoNow);
+        AcceptUndoCommand = new RelayCommand(AcceptUndo, _ => CanAcceptUndoNow);
+        RejectUndoCommand = new RelayCommand(RejectUndo, _ => CanRejectUndoNow);
+        CancelUndoCommand = new RelayCommand(CancelUndo, _ => CanCancelUndoNow);
         PassCommand = new RelayCommand(Pass, _ => CanMakeMove);
         ResetCommand = new RelayCommand(Reset);
 
@@ -85,6 +133,10 @@ public class GameViewModel : ViewModelBase
             OnPropertyChanged(nameof(CurrentPlayer));
             OnPropertyChanged(nameof(CanMakeMove));
             OnPropertyChanged(nameof(IsAITurn));
+            OnPropertyChanged(nameof(CanRequestUndoNow));
+            OnPropertyChanged(nameof(CanAcceptUndoNow));
+            OnPropertyChanged(nameof(CanRejectUndoNow));
+            OnPropertyChanged(nameof(CanCancelUndoNow));
             UpdateStatus();
 
             if (IsAITurn && _gameMode == GameMode.VsAI)
@@ -99,12 +151,63 @@ public class GameViewModel : ViewModelBase
             OnPropertyChanged(nameof(BlackCaptures));
             OnPropertyChanged(nameof(WhiteCaptures));
             OnPropertyChanged(nameof(MoveCount));
+            OnPropertyChanged(nameof(CanRequestUndoNow));
             BoardUpdated?.Invoke(this, EventArgs.Empty);
         };
 
         game.GameEnded += (s, e) =>
         {
             StatusMessage = "游戏结束！双方弃权";
+        };
+
+        game.UndoRequested += (s, e) =>
+        {
+            OnPropertyChanged(nameof(IsUndoRequestPending));
+            OnPropertyChanged(nameof(UndoRequester));
+            OnPropertyChanged(nameof(CanRequestUndoNow));
+            OnPropertyChanged(nameof(CanAcceptUndoNow));
+            OnPropertyChanged(nameof(CanRejectUndoNow));
+            OnPropertyChanged(nameof(CanCancelUndoNow));
+            OnPropertyChanged(nameof(CanMakeMove));
+
+            var requesterName = game.UndoRequester == StoneColor.Black ? "黑方" : "白方";
+            StatusMessage = $"{requesterName} 请求悔棋，请选择同意或拒绝";
+        };
+
+        game.UndoRequestAccepted += (s, e) =>
+        {
+            OnPropertyChanged(nameof(IsUndoRequestPending));
+            OnPropertyChanged(nameof(UndoRequester));
+            OnPropertyChanged(nameof(BlackUndoRemaining));
+            OnPropertyChanged(nameof(WhiteUndoRemaining));
+            OnPropertyChanged(nameof(CanRequestUndoNow));
+            OnPropertyChanged(nameof(CanAcceptUndoNow));
+            OnPropertyChanged(nameof(CanRejectUndoNow));
+            OnPropertyChanged(nameof(CanCancelUndoNow));
+            OnPropertyChanged(nameof(CanMakeMove));
+
+            LastMove = null;
+            StatusMessage = "悔棋已同意";
+        };
+
+        game.UndoRequestRejected += (s, e) =>
+        {
+            OnPropertyChanged(nameof(IsUndoRequestPending));
+            OnPropertyChanged(nameof(UndoRequester));
+            OnPropertyChanged(nameof(CanRequestUndoNow));
+            OnPropertyChanged(nameof(CanAcceptUndoNow));
+            OnPropertyChanged(nameof(CanRejectUndoNow));
+            OnPropertyChanged(nameof(CanCancelUndoNow));
+            OnPropertyChanged(nameof(CanMakeMove));
+
+            StatusMessage = "悔棋被拒绝";
+        };
+
+        game.UndoRemainingChanged += (s, e) =>
+        {
+            OnPropertyChanged(nameof(BlackUndoRemaining));
+            OnPropertyChanged(nameof(WhiteUndoRemaining));
+            OnPropertyChanged(nameof(CanRequestUndoNow));
         };
 
         return game;
@@ -150,19 +253,53 @@ public class GameViewModel : ViewModelBase
         IsAIThinking = false;
     }
 
-    private void Undo()
+    private void RequestUndo()
     {
-        if (!_game.CanUndo()) return;
-
-        _game.Undo();
-
-        if (_gameMode == GameMode.VsAI && _game.MoveCount > 0)
+        if (_gameMode == GameMode.VsAI)
         {
-            _game.Undo();
-        }
+            bool wasAITurn = CurrentPlayer == _aiColor;
 
-        LastMove = null;
-        UpdateStatus();
+            if (_game.DirectUndo(StoneColor.Black))
+            {
+                if (wasAITurn && _game.CanDirectUndo(StoneColor.Black))
+                {
+                    _game.DirectUndo(StoneColor.Black);
+                }
+
+                LastMove = null;
+                StatusMessage = $"已悔棋，剩余 {_game.BlackUndoRemaining} 次机会";
+            }
+        }
+        else
+        {
+            if (_game.RequestUndo(CurrentPlayer))
+            {
+                StatusMessage = "已发送悔棋请求，等待对方同意...";
+            }
+            else
+            {
+                StatusMessage = "无法请求悔棋";
+            }
+        }
+    }
+
+    private void AcceptUndo()
+    {
+        _game.AcceptUndo(CurrentPlayer);
+    }
+
+    private void RejectUndo()
+    {
+        _game.RejectUndo(CurrentPlayer);
+    }
+
+    private void CancelUndo()
+    {
+        if (UndoRequester.HasValue)
+        {
+            _game.CancelUndoRequest(UndoRequester.Value);
+            StatusMessage = "已取消悔棋请求";
+        }
     }
 
     private void Pass()
@@ -190,14 +327,25 @@ public class GameViewModel : ViewModelBase
         OnPropertyChanged(nameof(BlackCaptures));
         OnPropertyChanged(nameof(WhiteCaptures));
         OnPropertyChanged(nameof(MoveCount));
+        OnPropertyChanged(nameof(BlackUndoRemaining));
+        OnPropertyChanged(nameof(WhiteUndoRemaining));
+        OnPropertyChanged(nameof(IsUndoRequestPending));
+        OnPropertyChanged(nameof(UndoRequester));
         OnPropertyChanged(nameof(CanMakeMove));
         OnPropertyChanged(nameof(IsAITurn));
+        OnPropertyChanged(nameof(CanRequestUndoNow));
+        OnPropertyChanged(nameof(CanAcceptUndoNow));
+        OnPropertyChanged(nameof(CanRejectUndoNow));
+        OnPropertyChanged(nameof(CanCancelUndoNow));
 
         UpdateStatus();
     }
 
     private void UpdateStatus()
     {
+        if (IsUndoRequestPending)
+            return;
+
         if (string.IsNullOrEmpty(_statusMessage) || _statusMessage?.StartsWith("AI") == true)
         {
             var playerName = CurrentPlayer == StoneColor.Black ? "黑方" : "白方";

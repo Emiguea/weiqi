@@ -2,6 +2,8 @@ namespace Weiqi.Core;
 
 public class Game
 {
+    public const int MaxUndoRequestsPerPlayer = 2;
+
     public int BoardSize { get; }
     public Board Board { get; private set; }
     public StoneColor CurrentPlayer { get; private set; }
@@ -11,11 +13,20 @@ public class Game
     public bool IsGameOver { get; private set; }
     public int ConsecutivePasses { get; private set; }
 
+    public int BlackUndoRemaining { get; private set; }
+    public int WhiteUndoRemaining { get; private set; }
+    public StoneColor? UndoRequester { get; private set; }
+    public bool IsUndoRequestPending => UndoRequester.HasValue;
+
     private readonly Stack<GameState> _history;
 
     public event EventHandler? BoardChanged;
     public event EventHandler? GameEnded;
     public event EventHandler? PlayerChanged;
+    public event EventHandler? UndoRequested;
+    public event EventHandler? UndoRequestAccepted;
+    public event EventHandler? UndoRequestRejected;
+    public event EventHandler? UndoRemainingChanged;
 
     public Game(int boardSize = 19)
     {
@@ -27,7 +38,138 @@ public class Game
         WhiteCaptures = 0;
         IsGameOver = false;
         ConsecutivePasses = 0;
+        BlackUndoRemaining = MaxUndoRequestsPerPlayer;
+        WhiteUndoRemaining = MaxUndoRequestsPerPlayer;
+        UndoRequester = null;
         _history = new Stack<GameState>();
+    }
+
+    public int GetUndoRemaining(StoneColor player)
+    {
+        return player switch
+        {
+            StoneColor.Black => BlackUndoRemaining,
+            StoneColor.White => WhiteUndoRemaining,
+            _ => 0
+        };
+    }
+
+    public bool CanRequestUndo(StoneColor player)
+    {
+        if (IsGameOver) return false;
+        if (IsUndoRequestPending) return false;
+        if (GetUndoRemaining(player) <= 0) return false;
+        if (!CanUndo()) return false;
+
+        return true;
+    }
+
+    public bool RequestUndo(StoneColor requester)
+    {
+        if (!CanRequestUndo(requester))
+            return false;
+
+        UndoRequester = requester;
+        OnUndoRequested();
+        return true;
+    }
+
+    public bool CanAcceptUndo(StoneColor responder)
+    {
+        if (!IsUndoRequestPending) return false;
+        if (responder == UndoRequester) return false;
+        return true;
+    }
+
+    public bool AcceptUndo(StoneColor responder)
+    {
+        if (!CanAcceptUndo(responder))
+            return false;
+
+        var requester = UndoRequester.Value;
+
+        if (requester == StoneColor.Black)
+            BlackUndoRemaining--;
+        else
+            WhiteUndoRemaining--;
+
+        UndoRequester = null;
+
+        PerformUndo();
+
+        OnUndoRemainingChanged();
+        OnUndoRequestAccepted();
+
+        return true;
+    }
+
+    public bool CanRejectUndo(StoneColor responder)
+    {
+        if (!IsUndoRequestPending) return false;
+        if (responder == UndoRequester) return false;
+        return true;
+    }
+
+    public bool RejectUndo(StoneColor responder)
+    {
+        if (!CanRejectUndo(responder))
+            return false;
+
+        UndoRequester = null;
+        OnUndoRequestRejected();
+        return true;
+    }
+
+    public void CancelUndoRequest(StoneColor requester)
+    {
+        if (UndoRequester == requester)
+        {
+            UndoRequester = null;
+            OnUndoRequestRejected();
+        }
+    }
+
+    public bool CanDirectUndo(StoneColor player)
+    {
+        if (IsGameOver) return false;
+        if (IsUndoRequestPending) return false;
+        if (GetUndoRemaining(player) <= 0) return false;
+        if (!CanUndo()) return false;
+        return true;
+    }
+
+    public bool DirectUndo(StoneColor player)
+    {
+        if (!CanDirectUndo(player))
+            return false;
+
+        if (player == StoneColor.Black)
+            BlackUndoRemaining--;
+        else
+            WhiteUndoRemaining--;
+
+        PerformUndo();
+
+        OnUndoRemainingChanged();
+        return true;
+    }
+
+    private void PerformUndo()
+    {
+        if (!CanUndo()) return;
+
+        var state = _history.Pop();
+
+        Board = state.Board;
+        CurrentPlayer = state.CurrentPlayer;
+        MoveCount = state.MoveCount;
+        BlackCaptures = state.BlackCaptures;
+        WhiteCaptures = state.WhiteCaptures;
+        IsGameOver = state.IsGameOver;
+        ConsecutivePasses = state.ConsecutivePasses;
+
+        OnBoardChanged();
+        OnPlayerChanged();
     }
 
     public bool TryMakeMove(Position pos, out string? errorMessage)
@@ -37,6 +179,12 @@ public class Game
         if (IsGameOver)
         {
             errorMessage = "游戏已结束";
+            return false;
+        }
+
+        if (IsUndoRequestPending)
+        {
+            errorMessage = "有待处理的悔棋请求";
             return false;
         }
 
@@ -70,6 +218,9 @@ public class Game
         if (IsGameOver)
             return false;
 
+        if (IsUndoRequestPending)
+            return false;
+
         SaveCurrentState();
 
         ConsecutivePasses++;
@@ -96,23 +247,7 @@ public class Game
 
     public bool Undo()
     {
-        if (!CanUndo())
-            return false;
-
-        var state = _history.Pop();
-
-        Board = state.Board;
-        CurrentPlayer = state.CurrentPlayer;
-        MoveCount = state.MoveCount;
-        BlackCaptures = state.BlackCaptures;
-        WhiteCaptures = state.WhiteCaptures;
-        IsGameOver = state.IsGameOver;
-        ConsecutivePasses = state.ConsecutivePasses;
-
-        OnBoardChanged();
-        OnPlayerChanged();
-
-        return true;
+        return false;
     }
 
     public void Reset()
@@ -124,10 +259,14 @@ public class Game
         WhiteCaptures = 0;
         IsGameOver = false;
         ConsecutivePasses = 0;
+        BlackUndoRemaining = MaxUndoRequestsPerPlayer;
+        WhiteUndoRemaining = MaxUndoRequestsPerPlayer;
+        UndoRequester = null;
         _history.Clear();
 
         OnBoardChanged();
         OnPlayerChanged();
+        OnUndoRemainingChanged();
     }
 
     private void SaveCurrentState()
@@ -157,6 +296,26 @@ public class Game
     protected virtual void OnPlayerChanged()
     {
         PlayerChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected virtual void OnUndoRequested()
+    {
+        UndoRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected virtual void OnUndoRequestAccepted()
+    {
+        UndoRequestAccepted?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected virtual void OnUndoRequestRejected()
+    {
+        UndoRequestRejected?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected virtual void OnUndoRemainingChanged()
+    {
+        UndoRemainingChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private class GameState
