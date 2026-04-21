@@ -257,15 +257,8 @@ public class GameViewModel : ViewModelBase
     {
         if (_gameMode == GameMode.VsAI)
         {
-            bool wasAITurn = CurrentPlayer == _aiColor;
-
             if (_game.DirectUndo(StoneColor.Black))
             {
-                if (wasAITurn && _game.CanDirectUndo(StoneColor.Black))
-                {
-                    _game.DirectUndo(StoneColor.Black);
-                }
-
                 LastMove = null;
                 StatusMessage = $"已悔棋，剩余 {_game.BlackUndoRemaining} 次机会";
             }

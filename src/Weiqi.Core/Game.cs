@@ -95,7 +95,11 @@ public class Game
 
         UndoRequester = null;
 
-        PerformUndo();
+        int stepsToUndo = 2;
+        for (int i = 0; i < stepsToUndo && CanUndo(); i++)
+        {
+            PerformUndo();
+        }
 
         OnUndoRemainingChanged();
         OnUndoRequestAccepted();
@@ -148,7 +152,11 @@ public class Game
         else
             WhiteUndoRemaining--;
 
-        PerformUndo();
+        int stepsToUndo = 2;
+        for (int i = 0; i < stepsToUndo && CanUndo(); i++)
+        {
+            PerformUndo();
+        }
 
         OnUndoRemainingChanged();
         return true;
